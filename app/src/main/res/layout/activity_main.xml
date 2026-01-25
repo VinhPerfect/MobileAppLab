@@ -15,9 +15,9 @@
         android:progress="0"/>
 
     <Button
-        android:id="@+id/btnStart"
+        android:id="@+id/btnPlay"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Start"
-        android:layout_marginTop="20dp"/>
+        android:text="Play Music"/>
+
 </LinearLayout>
