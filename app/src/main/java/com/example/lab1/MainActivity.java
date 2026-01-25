@@ -1,12 +1,18 @@
 package com.example.lab1;
 
+import androidx.annotation.NonNull;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 
+import android.Manifest;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.os.Build;
 import android.os.Bundle;
-import android.view.View;
+import android.provider.ContactsContract;
+import android.util.Log;
 import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ListView;
 import android.widget.Toast;
 
@@ -14,12 +20,9 @@ import java.util.ArrayList;
 
 public class MainActivity extends AppCompatActivity {
 
-    EditText edtNote;
-    Button btnSave;
-    ListView listViewNotes;
-
-    DatabaseHandler db;
-    ArrayList<String> notes;
+    private static final int REQUEST_CONTACT = 100;
+    ListView listViewContacts;
+    ArrayList<String> contacts;
     ArrayAdapter<String> adapter;
 
     @Override
@@ -27,39 +30,93 @@ public class MainActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
 
-        edtNote = findViewById(R.id.edtNote);
-        btnSave = findViewById(R.id.btnSave);
-        listViewNotes = findViewById(R.id.listViewNotes);
+        listViewContacts = findViewById(R.id.listViewContacts);
+        contacts = new ArrayList<>();
 
-        db = new DatabaseHandler(this);
+        // Android 6.0+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            if (ContextCompat.checkSelfPermission(this,
+                    Manifest.permission.READ_CONTACTS)
+                    != PackageManager.PERMISSION_GRANTED) {
 
-        loadNotes();
-
-        btnSave.setOnClickListener(v -> {
-            String content = edtNote.getText().toString().trim();
-            if (content.isEmpty()) {
-                Toast.makeText(this, "Vui lòng nhập ghi chú", Toast.LENGTH_SHORT).show();
-                return;
+                ActivityCompat.requestPermissions(this,
+                        new String[]{Manifest.permission.READ_CONTACTS},
+                        REQUEST_CONTACT);
+            } else {
+                loadContacts();
             }
-
-            db.addNote(content);
-            edtNote.setText("");
-            loadNotes();
-        });
-
-        // Xóa khi nhấn giữ
-        listViewNotes.setOnItemLongClickListener((parent, view, position, id) -> {
-            db.deleteNote(notes.get(position));
-            loadNotes();
-            Toast.makeText(this, "Đã xóa", Toast.LENGTH_SHORT).show();
-            return true;
-        });
+        } else {
+            loadContacts();
+        }
     }
 
-    private void loadNotes() {
-        notes = db.getAllNotes();
+    // Kết quả xin quyền
+    @Override
+    public void onRequestPermissionsResult(int requestCode,
+                                           @NonNull String[] permissions,
+                                           @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        if (requestCode == REQUEST_CONTACT) {
+            if (grantResults.length > 0 &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                loadContacts();
+            } else {
+                Toast.makeText(this,
+                        "Bạn chưa cấp quyền truy cập danh bạ",
+                        Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+    private void loadContacts() {
+        contacts.clear();
+
+        Cursor cursor = getContentResolver().query(
+                ContactsContract.Contacts.CONTENT_URI,
+                null, null, null, null);
+
+        if (cursor != null) {
+            while (cursor.moveToNext()) {
+
+                String id = cursor.getString(
+                        cursor.getColumnIndexOrThrow(ContactsContract.Contacts._ID));
+
+                String name = cursor.getString(
+                        cursor.getColumnIndexOrThrow(ContactsContract.Contacts.DISPLAY_NAME));
+
+                int hasPhone = cursor.getInt(
+                        cursor.getColumnIndexOrThrow(ContactsContract.Contacts.HAS_PHONE_NUMBER));
+
+                if (hasPhone > 0) {
+                    Cursor phoneCursor = getContentResolver().query(
+                            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                            null,
+                            ContactsContract.CommonDataKinds.Phone.CONTACT_ID + "=?",
+                            new String[]{id},
+                            null);
+
+                    if (phoneCursor != null) {
+                        while (phoneCursor.moveToNext()) {
+                            String phone = phoneCursor.getString(
+                                    phoneCursor.getColumnIndexOrThrow(
+                                            ContactsContract.CommonDataKinds.Phone.NUMBER));
+
+                            String info = name + " - " + phone;
+                            contacts.add(info);
+
+                            Log.d("CONTACT", info);
+                        }
+                        phoneCursor.close();
+                    }
+                }
+            }
+            cursor.close();
+        }
+
         adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_list_item_1, notes);
-        listViewNotes.setAdapter(adapter);
+                android.R.layout.simple_list_item_1, contacts);
+        listViewContacts.setAdapter(adapter);
     }
 }
+
+
